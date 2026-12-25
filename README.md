@@ -65,6 +65,7 @@ Requires [Node.js](https://nodejs.org/) (LTS, e.g. 20.x).
 
 ```bash
 npm install
+npm test                   # check the exported STL meshes
 npm start                  # launch the desktop app
 npm run build:win          # produce a Windows installer in dist/
 ```
@@ -97,7 +98,7 @@ shadowbox/
 │       ├── projection.js   Pure forward/inverse-map math
 │       ├── geometry.js     Three.js 3D scene (box, light, lid, ray fan, textured cutouts)
 │       ├── designer.js     Target image, brush, presets, image/SVG upload, simulator, wall traces
-│       ├── stl_export.js   Trace mask → polygon flatten → Shape with holes → ExtrudeGeometry → ASCII STL
+│       ├── stl_export.js   Binary mask → triangulated strips → closed extrusion → ASCII STL
 │       ├── storage.js      Renderer storage (Electron IPC or localStorage fallback)
 │       ├── main.js         Tab switching, slider wiring, save/load modals, downloads
 │       └── styles.css
@@ -106,6 +107,7 @@ shadowbox/
 
 ## Notes on print / CNC
 
-- **STL holes are inset 0.3 mm** from the wall edges. Tracers can emit polygons that sit right on (or fractionally past) the pixel grid boundary, which makes ExtrudeGeometry produce malformed faces. Inset keeps everything inside the wall rectangle. Adjust `EPS` in `stl_export.js` if 0.3 mm is too aggressive — but going lower than your printer's nozzle width or your CNC router's kerf doesn't gain you anything.
+- **STL cutouts** follow the same 320 × 160 mask as the preview. The exporter keeps a 0.3 mm rim and separates diagonally touching holes with a small bridge of material. The SVG tracer smooths curves independently, so fine details may differ.
+- **Check the slicer preview for loose pieces.** Material surrounded by a cutout (such as the center of an O) is exported as a separate closed shell. To keep it attached, erase a narrow strip across the cutout in the designer. Check that the rim and bridges are wide enough for your printer.
 - **SVG export units are mm.** 1 unit in the math = 1 cm; the export scales by 10.
 - **Test on scrap first.** The projection math is sensitive to the actual position of the light source. A 2 mm shift of the bulb visibly displaces outer features.
