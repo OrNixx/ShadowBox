@@ -356,6 +356,19 @@ main {
   color: var(--text);
 }
 
+.led-distance {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.led-distance strong {
+  display: block;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 input[type="range"] {
   width: 100%;
   appearance: none;

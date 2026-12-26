@@ -48,7 +48,7 @@
         <input type="range" min="3" max="50" value="6" step="1" id="s-d" />
       </div>
       <div class="ctrl">
-        <label>Light z (% of depth)<span id="s-lightz-out">90</span></label>
+        <label for="s-lightz">Light z (% of depth)<span id="s-lightz-out">90</span></label>
         <input type="range" min="10" max="90" value="90" step="1" id="s-lightz" />
       </div>
     </div>
@@ -59,34 +59,28 @@
       <div class="legend">
         <div><span class="dot" style="background:#888780"></span>Wall (projection plane)</div>
         <div><span class="dot" style="background:#7F77DD"></span>Box walls (carvable)</div>
-        <div><span class="dot" style="background:#EF9F27"></span>Light source</div>
-        <div><span class="dot" style="background:#E24B4A"></span>Lid (occluder)</div>
+        <div><span class="dot" style="background:#534AB7"></span>Front panel</div>
+        <div><span class="dot" style="background:#EF9F27"></span>LED facing the wall</div>
         <div><span class="line" style="background:#EF9F27"></span>Light rays</div>
-        <div><span class="line" style="background:#E24B4A"></span>Blocked by lid</div>
       </div>
       <div class="hint">drag to orbit · scroll to zoom</div>
     </div>
 
     <div id="g-optics">
       <div class="controls">
+        <output class="led-distance" for="s-lightz s-d">Wall to LED face <strong id="g-wall-distance"></strong></output>
+        <output class="led-distance" for="s-lightz s-d">LED face to front panel <strong id="g-panel-distance"></strong></output>
         <div class="ctrl">
-          <label>Lid height above light (h)<span id="g-h-out">8</span></label>
-          <input type="range" min="2" max="20" value="8" step="1" id="g-h" />
-        </div>
-        <div class="ctrl">
-          <label>Lid radius<span id="g-rlid-out">10</span></label>
-          <input type="range" min="3" max="20" value="10" step="1" id="g-rlid" />
-        </div>
-        <div class="ctrl">
-          <label>Ray density<span id="g-rays-out">24</span></label>
+          <label for="g-rays">Ray density<span id="g-rays-out">24</span></label>
           <input type="range" min="0" max="60" value="24" step="2" id="g-rays" />
         </div>
       </div>
 
       <div class="buttons">
-        <button id="g-toggle-cutouts">Toggle sample cutouts</button>
-        <button id="g-toggle-lid">Toggle lid</button>
+        <button id="g-view-led">LED close-up</button>
+        <button id="g-toggle-cutouts">Toggle cutouts</button>
         <button id="g-reset-view">Reset view</button>
+        <span class="hint-inline">LED and mount shown for placement only · excluded from STL</span>
       </div>
     </div>
     <div id="g-steps" hidden>
@@ -181,7 +175,7 @@
       </div>
     </div>
     <p class="footnote">
-      Each wall canvas: horizontal axis = position along wall length, vertical axis = depth (top of canvas = front of box, far from wall, near the lid; bottom = back of box, against the projection wall). White = remove material. Red zone at top = forbidden (at or past the light's z-level — rays from a cutout there go forward, not toward the wall).
+      Each pattern runs along a side wall. The top edge meets the front panel and the bottom edge sits against the projection wall. White marks the cutouts. Red marks the area from the LED's depth limit, including the minimum margin, to the front panel.
     </p>
 
     <div class="buttons" style="margin-top:1.5rem;">
@@ -219,7 +213,7 @@
     <article class="prose">
       <h2>Geometry</h2>
       <p>Coordinate system: the wall is the plane <code>z = 0</code>. The box sits on the wall and extends outward in <code>+z</code>. The box occupies <code>x ∈ [-W/2, W/2]</code>, <code>y ∈ [-H/2, H/2]</code>, <code>z ∈ [0, d]</code>. The back of the box is sealed against the wall; light reaches the wall only through cutouts in the four side walls.</p>
-      <p>Light source at <code>L = (0, 0, c<sub>z</sub>)</code>, where <code>c<sub>z</sub></code> is the bulb's height along the depth axis. The "Light z" slider sets <code>c<sub>z</sub> = lightFrac · d</code>; default <code>50%</code> places the bulb at the geometric center (<code>d/2</code>). Lower values pull the bulb toward the wall (more of the box becomes "in front of" the light and is unusable for cutouts); higher values push it forward. Lid is parallel to the wall at <code>z = c<sub>z</sub> + h</code>, blocking forward glare.</p>
+      <p>The LED faces the wall from the center of the front panel. The projection uses the center of the emitting face at <code>L = (0, 0, c<sub>z</sub>)</code>. The Light z slider sets its distance from the wall, <code>c<sub>z</sub> = (Light z / 100) · d</code>. The distance from the inside of the front panel to the LED face is <code>d − c<sub>z</sub></code>, including the board and mount. At the default 60 mm depth and 90% setting these distances are 54 mm and 6 mm.</p>
 
       <h2>Forward map</h2>
       <p>For a cutout at <code>(u, z)</code> on the right wall (<code>x = W/2</code>), the ray from <code>L</code> through that point hits the wall at:</p>
@@ -239,14 +233,14 @@ u_cut  = Y / t</code></pre>
       <h2>Why the maximum lit region is roughly a circle</h2>
       <p>The point source plus rotational symmetry of the box-around-light means that, at equal cutout-z values, equal-radius wall points are reachable. Practically the achievable radius is limited by:</p>
       <ul>
-        <li><strong>Structural margin</strong> near <code>z = d/2</code> — you can't carve infinitely close to the light's z-level.</li>
+        <li><strong>Structural margin</strong> near <code>z = c<sub>z</sub></code> limits how close the cutouts can get to the emitting face.</li>
         <li><strong>Inverse-square brightness falloff</strong> — far points become invisibly dim.</li>
-        <li><strong>Penumbra blur</strong> — finite bulb size produces soft shadows, blurrier the closer the cutout is to the bulb (or the farther from the wall).</li>
+        <li><strong>Penumbra blur</strong> — an LED with a finite emitting area produces softer edges as the cutout approaches the LED.</li>
       </ul>
 
       <h2>Penumbra estimate</h2>
-      <p>For a bulb of diameter <code>D</code>, the blur radius on the wall at a point reached via a cutout at depth <code>z_cut</code>:</p>
-      <pre><code>blur ≈ D · (z_cut to wall distance) / (bulb to cutout distance)
+      <p>For an emitting area of width <code>D</code>, the approximate blur width on the wall for a cutout at depth <code>z_cut</code> is</p>
+      <pre><code>blur ≈ D · (z_cut to wall distance) / (LED to cutout distance)
      = D · z_cut / (c_z - z_cut)</code></pre>
       <p>So as <code>z_cut → c<sub>z</sub></code>, blur diverges. Substituting <code>z_cut</code> via the inverse map gives <code>blur = D · (2X/W − 1)</code> for the right face — independent of <code>c<sub>z</sub></code>. The light-z slider therefore doesn't change geometric image sharpness; it changes how much of the side panel is usable (more depth on the wall side) and where the cutouts physically sit.</p>
 

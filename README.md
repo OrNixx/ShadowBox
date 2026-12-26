@@ -6,7 +6,7 @@ Interactive desktop app for designing wall-mounted shadow lamps. You design a ci
 
 ## What the app does
 
-- **3D Geometry tab** — live three-dimensional preview of the box. Walls show the actual cutout pattern (transparent where light passes through). The light source, lid (forward-glare blocker), and a fan of rays through the cutouts are visible. Drag to orbit, scroll to zoom.
+- **3D Geometry tab** — see the LED on the inside of the front panel and follow rays through the side cutouts. Drag to orbit, scroll to zoom, or use **LED close-up** to look in from the wall side. **Reset view** returns to the overview.
 - **Pattern Designer tab** — top: the target image you design (presets, brush, image upload, SVG upload), the simulated shadow as it would appear on the wall, and the shared box dimension sliders. Below: the four computed wall cutout patterns rendered as live SVG.
 - **Math Reference tab** — the projection equations with notation matching the code.
 
@@ -29,7 +29,13 @@ Each side wall of the box gets its own cutout pattern, computed by inverse-proje
 
 ## Shared geometry panel
 
-`W`, `H`, `d`, and `Light z%` are shared between both tabs — change one and both views update. Everything is in centimeters; cutout / STL output is in millimeters.
+`W`, `H`, `d`, and `Light z%` are shared between both tabs. Box dimensions are in centimeters. LED distances, cutouts and STL dimensions are in millimeters.
+
+Center the LED on the inside of the front panel facing the wall. **Light z** sets the position of the emitting face as a percentage of the depth measured from the wall. For a 60 mm box at 90%, the face sits 54 mm from the wall and 6 mm from the inside of the panel. The second distance includes the LED package, board and any spacer. Match it to your hardware before exporting.
+
+The board and spacer illustrate placement only. The projection uses a point at the center of the emitting face. The assembly preview and STL contain just the five printable panels.
+
+![LED close-up viewed from the wall, with the two mounting distances in millimeters](screenshots/04-led-close-up.png)
 
 ## Saving and opening designs
 
@@ -70,7 +76,7 @@ inverse map (right wall):    t = X / (W/2),         z = c_z·(1 - 1/t),   u = Y/
 penumbra blur (any wall):    blur = D · (2X/W − 1)
 ```
 
-`c_z` is the bulb's z-coordinate (the "Light z %" slider × box depth `d`). Notice the penumbra formula doesn't depend on `d` — box depth is your "how thick do I want this physically" knob, not "how sharp is the image." Width `W` is your sharpness lever.
+`c_z` is the distance from the projection wall to the LED face. For a fixed position on the wall, the blur estimate depends on the emitting width `D` and box width `W`. Changing the depth moves the corresponding cutout along the side panel.
 
 ## Run it
 
@@ -109,7 +115,7 @@ shadowbox/
 │   ├── index.html
 │   └── src/
 │       ├── projection.js   Pure forward/inverse-map math
-│       ├── geometry.js     Three.js 3D scene (box, light, lid, ray fan, textured cutouts)
+│       ├── geometry.js     Three.js 3D scene (box, LED module, ray fan, textured cutouts)
 │       ├── designer.js     Target image, brush, presets, image/SVG upload, simulator, wall traces
 │       ├── stl_export.js   Binary mask → triangulated strips → closed extrusion → ASCII STL
 │       ├── storage.js      Renderer storage (Electron IPC or localStorage fallback)
@@ -123,4 +129,4 @@ shadowbox/
 - **STL cutouts** follow the same 320 × 160 mask as the preview. The plain exporter keeps a 0.3 mm rim and separates diagonally touching holes with a small bridge of material. The SVG tracer smooths curves independently, so fine details may differ.
 - **Check the slicer preview for loose pieces.** Material surrounded by a cutout (such as the center of an O) is exported as a separate closed shell. To keep it attached, erase a narrow strip across the cutout in the designer. Check that the rim and bridges are wide enough for your printer.
 - **SVG export units are mm.** 1 unit in the math = 1 cm; the export scales by 10.
-- **Test on scrap first.** The projection math is sensitive to the actual position of the light source. A 2 mm shift of the bulb visibly displaces outer features.
+- **Test on scrap first.** The projection math is sensitive to the actual position of the light source. A 2 mm shift of the LED can visibly displace outer features.

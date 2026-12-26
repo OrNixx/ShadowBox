@@ -1,10 +1,81 @@
 /**
  * 3D geometry visualization using Three.js.
- * Renders the box, light source, lid, and traces light rays.
+ * Renders the box, panel-mounted LED, light rays and assembly steps.
  */
 
 (function (global) {
   'use strict';
+
+  // Illustrative module in mm. The emitting surface is at local z = 0,
+  // facing -Z. All other components sit behind it toward the front panel.
+  function createLED() {
+    const module = new THREE.Group();
+    module.name = 'LED module';
+    module.scale.setScalar(0.1); // scene units are cm
+    const metal = new THREE.MeshPhongMaterial({ color: 0xb9c4cb, shininess: 40 });
+    const solderMask = new THREE.MeshPhongMaterial({ color: 0x12665e });
+    const copper = new THREE.MeshPhongMaterial({ color: 0xe7aa50 });
+    const ceramic = new THREE.MeshPhongMaterial({ color: 0xf6f3e8 });
+    const socket = new THREE.MeshBasicMaterial({ color: 0x34404b });
+    const emitter = new THREE.MeshBasicMaterial({ color: 0xffed98 });
+
+    function part(geometry, material, x, y, z) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      module.add(mesh);
+      return mesh;
+    }
+    function box(w, h, depth, material, x, y, z) {
+      return part(new THREE.BoxGeometry(w, h, depth), material, x, y, z);
+    }
+    function disc(radius, depth, material, x, y, z, sides = 32) {
+      const shape = new THREE.CylinderGeometry(radius, radius, depth, sides);
+      shape.rotateX(Math.PI / 2);
+      return part(shape, material, x, y, z);
+    }
+
+    // The PCB and LED package occupy 3 mm, the smallest available gap
+    // at 30 mm depth and 90% Light z. Only the spacer changes length.
+    const spacer = box(18, 12, 1, new THREE.MeshPhongMaterial({ color: 0x647384 }), 0, 0, 0);
+    spacer.name = 'Panel spacer';
+    const board = new THREE.Shape();
+    board.moveTo(-8, -7);
+    for (const [x, y] of [[8,-7], [10,-5], [10,5], [8,7], [-8,7], [-10,5], [-10,-5]]) {
+      board.lineTo(x, y);
+    }
+    board.closePath();
+    function layer(depth, material, z) {
+      part(new THREE.ExtrudeGeometry(board, { depth, bevelEnabled: false }), material, 0, 0, z);
+    }
+    layer(1.3, metal, 1.7);
+    layer(0.2, solderMask, 1.5);
+    box(5.6, 5.6, 1.2, ceramic, 0, 0, 0.9);
+    disc(2.3, 0.25, new THREE.MeshBasicMaterial({ color: 0xef9f27 }), 0, 0, 0.175);
+    disc(2, 0.05, emitter, 0, 0, 0.025).name = 'Emitting face';
+    for (const sign of [-1, 1]) {
+      const x = sign * 7.3;
+      disc(1.6, 0.7, metal, x, 0, 1.15);
+      disc(0.8, 0.05, socket, x, 0, 0.775, 6);
+      const y = sign * 4.9;
+      box(3.6, 1.9, 0.1, copper, 0, y, 1.45);
+      box(0.8, 1.2, 0.08, copper, 0, sign * 3.4, 1.46);
+      box(1.5, 0.26, 0.1, ceramic, 3.2, y, 1.45);
+      if (sign > 0) box(0.26, 1.5, 0.1, ceramic, 3.2, y, 1.45);
+    }
+    const fill = new THREE.DirectionalLight(0xffffff, 0.65);
+    fill.position.set(-5, 8, -15);
+    fill.target = module;
+    module.add(fill);
+
+    function place(cz, depth) {
+      module.position.z = cz;
+      const length = (depth - cz) * 10 - 3;
+      spacer.visible = length > 1e-6;
+      spacer.scale.z = Math.max(0, length);
+      spacer.position.z = 3 + length / 2;
+    }
+    return { module, place };
+  }
 
   function init(wrapEl) {
     const W0 = wrapEl.clientWidth;
@@ -14,8 +85,7 @@
     scene.background = null;
 
     const camera = new THREE.PerspectiveCamera(45, W0 / H0, 0.1, 2000);
-    const initialCamPos = new THREE.Vector3(70, 50, 90);
-    camera.position.copy(initialCamPos);
+    const initialCamPos = new THREE.Vector3(56, 44, 74);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(W0, H0);
@@ -27,10 +97,22 @@
     dir.position.set(50, 80, 60);
     scene.add(dir);
 
-    let target = new THREE.Vector3(0, 0, 12);
-    let radius = camera.position.distanceTo(target);
-    let theta = Math.atan2(camera.position.x - target.x, camera.position.z - target.z);
-    let phi = Math.acos((camera.position.y - target.y) / radius);
+    const led = createLED();
+    scene.add(led.module);
+    const wall = new THREE.Mesh(
+      new THREE.PlaneGeometry(200, 200),
+      new THREE.MeshLambertMaterial({ color: 0xb4b2a9 })
+    );
+    const grid = new THREE.GridHelper(200, 20, 0x888780, 0xd3d1c7);
+    grid.rotation.x = Math.PI / 2;
+    grid.position.z = 0.05;
+    wall.add(grid);
+    scene.add(wall);
+
+    let assemblyView = null;
+    const target = new THREE.Vector3();
+    let radius, theta, phi;
+    let rays = null;
     let dragging = false;
     let lastX = 0, lastY = 0;
 
@@ -39,8 +121,11 @@
       camera.position.y = target.y + radius * Math.cos(phi);
       camera.position.z = target.z + radius * Math.sin(phi) * Math.cos(theta);
       camera.lookAt(target);
+      // Reveal the open rear of the box when inspecting it from the wall.
+      wall.visible = !assemblyView && camera.position.z > 0;
+      if (rays) rays.material.opacity = Math.min(0.6, radius * 0.025);
     }
-    updateCam();
+    resetView();
 
     renderer.domElement.addEventListener('pointerdown', (e) => {
       dragging = true;
@@ -60,7 +145,7 @@
     });
     renderer.domElement.addEventListener('wheel', (e) => {
       e.preventDefault();
-      radius = Math.max(assemblyView ? 3 : 30, Math.min(500, radius * (1 + e.deltaY * 0.001)));
+      radius = Math.max(2, Math.min(500, radius * (1 + e.deltaY * 0.001)));
       updateCam();
     }, { passive: false });
 
@@ -68,7 +153,6 @@
     scene.add(sceneRoot);
 
     let showCutouts = true;
-    let showLid = true;
 
     const sampleCutouts = [
       { u: 0.25, v: 0.55, w: 0.12, h: 0.18 },
@@ -154,9 +238,10 @@
       return !!mask.grid[py * mask.w + px];
     }
 
-    let assemblyView = null;
     function showAssembly(parts, W, H, d, thickness, step) {
       clearGroup(sceneRoot);
+      rays = null;
+      led.module.visible = false;
       if (!assemblyView) {
         assemblyView = { radius, theta, phi };
         theta = 0.55;
@@ -191,25 +276,16 @@
       });
     }
 
-    function buildScene(W, H, d, h, rlid, rayCount, lightFrac, wallMasks) {
+    function buildScene(W, H, d, cz, rayCount, wallMasks) {
       if (assemblyView) {
         ({ radius, theta, phi } = assemblyView);
         assemblyView = null;
-        updateCam();
       }
       clearGroup(sceneRoot);
-      const cz = (lightFrac != null ? lightFrac : 0.5) * d;
-
-      const wallSize = 200;
-      const wallGeo = new THREE.PlaneGeometry(wallSize, wallSize);
-      const wallMat = new THREE.MeshLambertMaterial({ color: 0xb4b2a9, side: THREE.DoubleSide });
-      const wall = new THREE.Mesh(wallGeo, wallMat);
-      sceneRoot.add(wall);
-
-      const grid = new THREE.GridHelper(wallSize, 20, 0x888780, 0xd3d1c7);
-      grid.rotation.x = Math.PI / 2;
-      grid.position.z = 0.05;
-      sceneRoot.add(grid);
+      rays = null;
+      led.module.visible = true;
+      led.place(cz, d);
+      const lightPos = led.module.position;
 
       const boxMat = new THREE.MeshLambertMaterial({
         color: 0x7f77dd,
@@ -310,45 +386,8 @@
         });
       }
 
-      const lightPos = new THREE.Vector3(0, 0, cz);
-      const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(2.2, 16, 16),
-        new THREE.MeshBasicMaterial({ color: 0xef9f27 })
-      );
-      bulb.position.copy(lightPos);
-      sceneRoot.add(bulb);
-
-      const halo = new THREE.Mesh(
-        new THREE.SphereGeometry(3.2, 16, 16),
-        new THREE.MeshBasicMaterial({ color: 0xfac775, transparent: true, opacity: 0.35 })
-      );
-      halo.position.copy(lightPos);
-      sceneRoot.add(halo);
-
-      if (showLid) {
-        const lidGeo = new THREE.CircleGeometry(rlid, 32);
-        const lidMat = new THREE.MeshLambertMaterial({
-          color: 0xe24b4a,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.85,
-        });
-        const lid = new THREE.Mesh(lidGeo, lidMat);
-        lid.position.set(0, 0, lightPos.z + h);
-        sceneRoot.add(lid);
-
-        const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.3, 0.3, h, 8),
-          new THREE.MeshLambertMaterial({ color: 0x444441 })
-        );
-        post.rotation.x = Math.PI / 2;
-        post.position.set(0, 0, lightPos.z + h / 2);
-        sceneRoot.add(post);
-      }
-
       if (rayCount > 0) {
         const rayPts = [];
-        const blockedPts = [];
 
         for (let i = 0; i < rayCount; i++) {
           for (let j = 0; j < rayCount / 2; j++) {
@@ -359,33 +398,21 @@
             const dz = Math.cos(el) * Math.sin(az);
             const dirV = new THREE.Vector3(dx, dy, dz).normalize();
 
-            let blockedByLid = false;
-            if (showLid && Math.abs(dirV.z) > 1e-6) {
-              const tLid = h / dirV.z;
-              if (tLid > 0) {
-                const hx = lightPos.x + tLid * dirV.x;
-                const hy = lightPos.y + tLid * dirV.y;
-                if (Math.sqrt(hx * hx + hy * hy) <= rlid) blockedByLid = true;
-              }
-            }
-
-            if (Math.abs(dirV.z) < 1e-6) continue;
+            // The LED emits toward the projection wall only.
+            if (dirV.z >= -1e-6) continue;
             const tWall = -lightPos.z / dirV.z;
-            if (tWall <= 0) continue;
             const wx = lightPos.x + tWall * dirV.x;
             const wy = lightPos.y + tWall * dirV.y;
             if (Math.abs(wx) > 100 || Math.abs(wy) > 100) continue;
 
-            let tExit = Infinity, exitFace = null;
+            let tExit = tWall, exitFace = null;
             if (dirV.x > 0) { const t = ( W / 2 - lightPos.x) / dirV.x; if (t > 0 && t < tExit) { tExit = t; exitFace = 'right'; } }
             if (dirV.x < 0) { const t = (-W / 2 - lightPos.x) / dirV.x; if (t > 0 && t < tExit) { tExit = t; exitFace = 'left'; } }
             if (dirV.y > 0) { const t = ( H / 2 - lightPos.y) / dirV.y; if (t > 0 && t < tExit) { tExit = t; exitFace = 'top'; } }
             if (dirV.y < 0) { const t = (-H / 2 - lightPos.y) / dirV.y; if (t > 0 && t < tExit) { tExit = t; exitFace = 'bot'; } }
-            if (dirV.z > 0) { const t = ( d - lightPos.z) / dirV.z; if (t > 0 && t < tExit) { tExit = t; exitFace = 'front'; } }
-            if (dirV.z < 0) { const t = ( 0 - lightPos.z) / dirV.z; if (t > 0 && t < tExit) { tExit = t; exitFace = 'back'; } }
 
             let throughCutout = false;
-            if (showCutouts && exitFace && exitFace !== 'back' && exitFace !== 'front') {
+            if (showCutouts && exitFace) {
               const ex = lightPos.x + tExit * dirV.x;
               const ey = lightPos.y + tExit * dirV.y;
               const ez = lightPos.z + tExit * dirV.z;
@@ -404,19 +431,8 @@
               }
             }
 
-            let reaches = false;
-            if (!blockedByLid) {
-              if (['right','left','top','bot'].includes(exitFace) && throughCutout) reaches = true;
-            }
-
-            if (reaches) {
+            if (throughCutout) {
               rayPts.push(lightPos.x, lightPos.y, lightPos.z, wx, wy, 0.1);
-            } else if (blockedByLid) {
-              const tLid = h / dirV.z;
-              const lx = lightPos.x + tLid * dirV.x;
-              const ly = lightPos.y + tLid * dirV.y;
-              const lz = lightPos.z + tLid * dirV.z;
-              blockedPts.push(lightPos.x, lightPos.y, lightPos.z, lx, ly, lz);
             }
           }
         }
@@ -424,28 +440,27 @@
         if (rayPts.length) {
           const rayGeo = new THREE.BufferGeometry();
           rayGeo.setAttribute('position', new THREE.Float32BufferAttribute(rayPts, 3));
-          sceneRoot.add(new THREE.LineSegments(
+          rays = new THREE.LineSegments(
             rayGeo,
-            new THREE.LineBasicMaterial({ color: 0xef9f27, transparent: true, opacity: 0.6 })
-          ));
-        }
-        if (blockedPts.length) {
-          const blockedGeo = new THREE.BufferGeometry();
-          blockedGeo.setAttribute('position', new THREE.Float32BufferAttribute(blockedPts, 3));
-          sceneRoot.add(new THREE.LineSegments(
-            blockedGeo,
-            new THREE.LineBasicMaterial({ color: 0xe24b4a, transparent: true, opacity: 0.4 })
-          ));
+            new THREE.LineBasicMaterial({ color: 0xef9f27, transparent: true, depthWrite: false })
+          );
+          sceneRoot.add(rays);
         }
       }
 
       const axes = new THREE.AxesHelper(8);
       axes.position.set(-W / 2 - 6, -H / 2 - 6, 0);
       sceneRoot.add(axes);
+      setTarget(0, 0, cz);
     }
 
     function setShowCutouts(v) { showCutouts = v; }
-    function setShowLid(v) { showLid = v; }
+    function viewLED() {
+      radius = 4;
+      theta = Math.PI - 0.83;
+      phi = 1.18;
+      updateCam();
+    }
     function resetView() {
       radius = initialCamPos.length();
       theta = Math.atan2(initialCamPos.x, initialCamPos.z);
@@ -473,11 +488,9 @@
       buildScene,
       showAssembly,
       setShowCutouts,
-      setShowLid,
+      viewLED,
       resetView,
-      setTarget,
       isCutoutsVisible: () => showCutouts,
-      isLidVisible: () => showLid,
     };
   }
 

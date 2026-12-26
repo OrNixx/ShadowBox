@@ -4,8 +4,8 @@
  * Coordinate system:
  *   - Wall (projection plane) is at z = 0.
  *   - Box occupies x ∈ [-W/2, W/2], y ∈ [-H/2, H/2], z ∈ [0, d].
- *   - Light source at L = (0, 0, cz). Default cz = d/2 (geometric center).
- *   - Lid is parallel to the wall at z = cz + h (forward of light).
+ *   - The LED face at L = (0, 0, cz) points toward the wall (-z).
+ *   - Its mount spans d - cz from the emitting face to the front panel.
  *
  * Box has no back face — the wall itself seals the back. Light reaches
  * the wall ONLY through cutouts in the four side walls (top/bot/left/right).

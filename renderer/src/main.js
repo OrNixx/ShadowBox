@@ -44,7 +44,7 @@
     });
   }
 
-  const SLIDER_IDS = ['s-W','s-H','s-d','s-lightz','g-h','g-rlid','g-rays','d-R','d-margin'];
+  const SLIDER_IDS = ['s-W','s-H','s-d','s-lightz','g-rays','d-R','d-margin'];
 
   function readState() {
     const v = {};
@@ -57,34 +57,33 @@
       W: +document.getElementById('s-W').value,
       H: +document.getElementById('s-H').value,
       d: +document.getElementById('s-d').value,
-      h: +document.getElementById('g-h').value,
-      rlid: +document.getElementById('g-rlid').value,
       rays: +document.getElementById('g-rays').value,
       lightFrac: +document.getElementById('s-lightz').value / 100,
     };
   }
 
-  function updateOutputs() {
+  function updateOutputs(depth, cz) {
     document.getElementById('s-W-out').textContent      = +document.getElementById('s-W').value;
     document.getElementById('s-H-out').textContent      = +document.getElementById('s-H').value;
     document.getElementById('s-d-out').textContent      = +document.getElementById('s-d').value;
     document.getElementById('s-lightz-out').textContent = +document.getElementById('s-lightz').value;
-    document.getElementById('g-h-out').textContent      = +document.getElementById('g-h').value;
-    document.getElementById('g-rlid-out').textContent   = +document.getElementById('g-rlid').value;
     document.getElementById('g-rays-out').textContent   = +document.getElementById('g-rays').value;
+    const mm = cm => Math.round(cm * 100) / 10 + ' mm';
+    document.getElementById('g-wall-distance').textContent = mm(cz);
+    document.getElementById('g-panel-distance').textContent = mm(depth - cz);
   }
 
   function rebuildGeo() {
     const p = getGeoParams();
-    updateOutputs();
+    const cz = p.lightFrac * p.d;
+    updateOutputs(p.d, cz);
     const masks = designer ? designer.getWallMasks() : null;
     if (assemblyStep !== null && masks) {
       const parts = STLExport.boxParts(masks, p.W, p.H, p.d, +thickness.value, +gap.value);
       geo.showAssembly(parts, p.W, p.H, p.d, +thickness.value, assemblyStep);
       return;
     }
-    geo.setTarget(0, 0, p.lightFrac * p.d);
-    geo.buildScene(p.W, p.H, p.d, p.h, p.rlid, p.rays, p.lightFrac, masks);
+    geo.buildScene(p.W, p.H, p.d, cz, p.rays, masks);
   }
 
   function rebuildAll() {
@@ -94,9 +93,7 @@
 
   window.onWallMasksUpdated = () => rebuildGeo();
 
-  ['g-h','g-rlid','g-rays'].forEach((id) => {
-    document.getElementById(id).addEventListener('input', rebuildGeo);
-  });
+  document.getElementById('g-rays').addEventListener('input', rebuildGeo);
   ['s-W','s-H','s-d','s-lightz'].forEach((id) => {
     document.getElementById(id).addEventListener('input', rebuildAll);
   });
@@ -161,10 +158,7 @@
     geo.setShowCutouts(!geo.isCutoutsVisible());
     rebuildGeo();
   });
-  document.getElementById('g-toggle-lid').addEventListener('click', () => {
-    geo.setShowLid(!geo.isLidVisible());
-    rebuildGeo();
-  });
+  document.getElementById('g-view-led').addEventListener('click', geo.viewLED);
   document.getElementById('g-reset-view').addEventListener('click', () => geo.resetView());
 
   updateJointControls();
@@ -205,9 +199,8 @@
     assemblyStep = null;
     updateJointControls();
     if (payload && payload.sliders) {
-      Object.entries(payload.sliders).forEach(([id, value]) => {
-        const el = document.getElementById(id);
-        if (el) el.value = value;
+      SLIDER_IDS.forEach(id => {
+        if (payload.sliders[id] != null) document.getElementById(id).value = payload.sliders[id];
       });
     }
     if (payload && payload.targetImage) {
