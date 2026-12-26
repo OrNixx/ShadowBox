@@ -20,6 +20,29 @@
   });
 
   const geo = Geometry.init(document.getElementById('three-wrap'));
+  const locks = document.getElementById('g-locks');
+  const thickness = document.getElementById('g-thickness');
+  const gap = document.getElementById('g-gap');
+  const preview = document.getElementById('g-assembly');
+  const fitTest = document.getElementById('g-fit-test');
+  let assemblyStep = null;
+
+  function updateJointControls() {
+    thickness.min = locks.checked ? '1.2' : '0.5';
+    thickness.max = locks.checked ? '4' : '20';
+    preview.hidden = fitTest.hidden = !locks.checked;
+    document.getElementById('g-gap-label').hidden = !locks.checked;
+    document.getElementById('g-joint-note').hidden = !locks.checked;
+    if (!locks.checked || !thickness.validity.valid || !gap.validity.valid) assemblyStep = null;
+    const active = assemblyStep !== null;
+    document.getElementById('g-steps').hidden = !active;
+    document.getElementById('g-optics').hidden = active;
+    document.querySelector('#three-wrap .legend').hidden = active;
+    preview.textContent = active ? 'Back to light preview' : 'Preview assembly';
+    document.querySelectorAll('#g-steps [data-step]').forEach(button => {
+      button.setAttribute('aria-pressed', String(+button.dataset.step === assemblyStep));
+    });
+  }
 
   const SLIDER_IDS = ['s-W','s-H','s-d','s-lightz','g-h','g-rlid','g-rays','d-R','d-margin'];
 
@@ -54,8 +77,13 @@
   function rebuildGeo() {
     const p = getGeoParams();
     updateOutputs();
-    geo.setTarget(0, 0, p.lightFrac * p.d);
     const masks = designer ? designer.getWallMasks() : null;
+    if (assemblyStep !== null && masks) {
+      const parts = STLExport.boxParts(masks, p.W, p.H, p.d, +thickness.value, +gap.value);
+      geo.showAssembly(parts, p.W, p.H, p.d, +thickness.value, assemblyStep);
+      return;
+    }
+    geo.setTarget(0, 0, p.lightFrac * p.d);
     geo.buildScene(p.W, p.H, p.d, p.h, p.rlid, p.rays, p.lightFrac, masks);
   }
 
@@ -84,24 +112,50 @@
     URL.revokeObjectURL(url);
   }
 
-  document.getElementById('g-download-stl').addEventListener('click', () => {
+  for (const input of [locks, thickness, gap]) {
+    input.addEventListener('input', () => {
+      updateJointControls();
+      rebuildGeo();
+    });
+  }
+  preview.addEventListener('click', () => {
+    if (!thickness.reportValidity() || !gap.reportValidity()) return;
+    assemblyStep = assemblyStep === null ? 0 : null;
+    updateJointControls();
+    rebuildGeo();
+    document.getElementById('three-wrap').scrollIntoView({ block: 'nearest' });
+  });
+  document.querySelectorAll('#g-steps [data-step]').forEach(button => {
+    button.addEventListener('click', () => {
+      assemblyStep = +button.dataset.step;
+      updateJointControls();
+      rebuildGeo();
+    });
+  });
+
+  function downloadSTL(test) {
+    if (!thickness.reportValidity() || (locks.checked && !gap.reportValidity())) return;
     const masks = designer ? designer.getWallMasks() : null;
     if (!masks || !masks.top) {
       alert('No cutout pattern yet — open the Pattern Designer tab once so the masks compute.');
       return;
     }
     const p = getGeoParams();
-    const t = +document.getElementById('g-thickness').value;
-    if (!isFinite(t) || t <= 0) { alert('Thickness must be a positive number (mm).'); return; }
+    const t = +thickness.value;
+    const clearance = locks.checked ? +gap.value : null;
     let stl;
     try {
-      stl = STLExport.buildBoxSTL(masks, p.W, p.H, p.d, t);
+      stl = test ? STLExport.buildFitTestSTL(t, clearance)
+        : STLExport.buildBoxSTL(masks, p.W, p.H, p.d, t, clearance);
     } catch (err) {
       alert('STL build failed: ' + err.message);
       return;
     }
-    downloadBlob(new Blob([stl], { type: 'model/stl' }), 'shadowbox-box.stl');
-  });
+    const name = test ? 'fit-test' : locks.checked ? 'slide-lock' : 'box';
+    downloadBlob(new Blob([stl], { type: 'model/stl' }), 'shadowbox-' + name + '.stl');
+  }
+  document.getElementById('g-download-stl').addEventListener('click', () => downloadSTL(false));
+  fitTest.addEventListener('click', () => downloadSTL(true));
 
   document.getElementById('g-toggle-cutouts').addEventListener('click', () => {
     geo.setShowCutouts(!geo.isCutoutsVisible());
@@ -113,6 +167,7 @@
   });
   document.getElementById('g-reset-view').addEventListener('click', () => geo.resetView());
 
+  updateJointControls();
   rebuildGeo();
 
   designer = Designer.init({
@@ -138,11 +193,17 @@
     return {
       version: 1,
       sliders: readState(),
+      stl: { locks: locks.checked, thickness: +thickness.value, gap: +gap.value },
       targetImage: designer.getTargetImageDataURL(),
     };
   }
 
   async function applyPayload(payload) {
+    locks.checked = payload.stl?.locks === true;
+    thickness.value = payload.stl?.thickness ?? 2;
+    gap.value = payload.stl?.gap ?? 0.15;
+    assemblyStep = null;
+    updateJointControls();
     if (payload && payload.sliders) {
       Object.entries(payload.sliders).forEach(([id, value]) => {
         const el = document.getElementById(id);

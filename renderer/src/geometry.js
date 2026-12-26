@@ -60,7 +60,7 @@
     });
     renderer.domElement.addEventListener('wheel', (e) => {
       e.preventDefault();
-      radius = Math.max(30, Math.min(300, radius * (1 + e.deltaY * 0.001)));
+      radius = Math.max(assemblyView ? 3 : 30, Math.min(500, radius * (1 + e.deltaY * 0.001)));
       updateCam();
     }, { passive: false });
 
@@ -154,7 +154,49 @@
       return !!mask.grid[py * mask.w + px];
     }
 
+    let assemblyView = null;
+    function showAssembly(parts, W, H, d, thickness, step) {
+      clearGroup(sceneRoot);
+      if (!assemblyView) {
+        assemblyView = { radius, theta, phi };
+        theta = 0.55;
+        phi = 1.05;
+      }
+      const size = Math.max(W, H, d);
+      if (assemblyView.size !== size) {
+        assemblyView.size = size;
+        radius = size * 2.8;
+      }
+      setTarget(W / 2, H / 2, d / 2);
+      const t = thickness / 10;
+      const spread = step === 0 ? Math.max(1.2, size * 0.16) : 0;
+      const slide = step < 2 ? 0.3 : 0;
+      const front = step < 3 ? Math.max(1.5, size * 0.35) : 0;
+      const positions = [[0,H,0], [0,t,0], [-spread,0,slide], [W-t+spread,0,slide], [0,0,d+front]];
+      parts.forEach(({ emit }, i) => {
+        // Keep the slide path visible before fitting the front panel.
+        if (i === 4 && (step === 1 || step === 2)) return;
+        const vertices = [];
+        emit((normal, a, b, c) => vertices.push(...a, ...b, ...c));
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        geometry.computeVertexNormals();
+        const color = i < 2 ? 0x8174d5 : i < 4 ? 0x309f97 : 0xe9a345;
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color }));
+        mesh.scale.setScalar(0.1); // STL millimetres to scene centimetres
+        if (i < 2) mesh.rotation.x = Math.PI / 2;
+        else if (i < 4) mesh.rotation.set(Math.PI / 2, 0, Math.PI / 2, 'ZXY');
+        mesh.position.set(...positions[i]);
+        sceneRoot.add(mesh);
+      });
+    }
+
     function buildScene(W, H, d, h, rlid, rayCount, lightFrac, wallMasks) {
+      if (assemblyView) {
+        ({ radius, theta, phi } = assemblyView);
+        assemblyView = null;
+        updateCam();
+      }
       clearGroup(sceneRoot);
       const cz = (lightFrac != null ? lightFrac : 0.5) * d;
 
@@ -429,6 +471,7 @@
 
     return {
       buildScene,
+      showAssembly,
       setShowCutouts,
       setShowLid,
       resetView,

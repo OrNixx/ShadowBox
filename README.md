@@ -47,6 +47,19 @@ A green "Saved" toast confirms successful writes for 5 seconds.
 
 The four wall STLs have through-holes for each cutout; the base plate is a solid `W × H × thickness` panel (the front cap of the box). Pieces are laid out side-by-side in the STL so they don't overlap when the slicer first arranges them.
 
+### Glue-free assembly
+
+Enable **Glue-free joints** in **3D Geometry** to export five interlocking parts. Use **Preview assembly** to inspect the actual STL geometry. The regular light preview and CNC SVGs still show the original pattern. Turning joints off restores the plain panels.
+
+Start with 2 mm thickness and 0.15 mm clearance per side. The matching slot is 2.30 mm wide. The supported ranges are 1.2–4 mm thickness and 0–0.35 mm clearance per side. These settings are saved with the design. **Download fit test STL** makes a small, unpatterned five-piece box using the same joint dimensions. Print it flat at 100% with the intended material and slicer profile. Adjust clearance in 0.05 mm steps if the fit is tight or loose.
+
+1. Orient the top and bottom panels with the hook tips and split clips pointing toward the front. The slotted side panels have a shorter margin at the rear.
+2. Position each side 3 mm forward of its final position. Pass the hooks through the slots from inside the box.
+3. Slide the sides 3 mm toward the mounting wall until the rear edges align.
+4. Align the front plate slots with the split clips and press evenly until the shoulders clear the plate. The plate blocks the sides from sliding forward. The preview shows the clips relaxed, without simulating material flex.
+
+The front plate extends 3 mm beyond the nominal box on each edge. The clip tips protrude another 2.4 mm plus clearance past the plate face. Joint mode reserves a minimum 1.2 mm front and rear rim and reinforces the corners and clip roots. Nearby cutouts are trimmed. Slots and clip gaps can let some light through. Check the printed fit before making the full set.
+
 ## Math reference
 
 The Math Reference tab inside the app renders the forward / inverse maps and the penumbra estimate with current parameters substituted in. The short version:
@@ -107,7 +120,7 @@ shadowbox/
 
 ## Notes on print / CNC
 
-- **STL cutouts** follow the same 320 × 160 mask as the preview. The exporter keeps a 0.3 mm rim and separates diagonally touching holes with a small bridge of material. The SVG tracer smooths curves independently, so fine details may differ.
+- **STL cutouts** follow the same 320 × 160 mask as the preview. The plain exporter keeps a 0.3 mm rim and separates diagonally touching holes with a small bridge of material. The SVG tracer smooths curves independently, so fine details may differ.
 - **Check the slicer preview for loose pieces.** Material surrounded by a cutout (such as the center of an O) is exported as a separate closed shell. To keep it attached, erase a narrow strip across the cutout in the designer. Check that the rim and bridges are wide enough for your printer.
 - **SVG export units are mm.** 1 unit in the math = 1 cm; the export scales by 10.
 - **Test on scrap first.** The projection math is sensitive to the actual position of the light source. A 2 mm shift of the bulb visibly displaces outer features.

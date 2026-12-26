@@ -572,3 +572,29 @@ footer code {
   .walls-grid { grid-template-columns: 1fr; }
   .canvas-wrap { height: 360px; }
 }
+
+.stl-options {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  margin-top: 16px;
+  padding: 14px 16px;
+  font-size: 13px;
+}
+.stl-options .buttons:first-child { margin: 0; gap: 18px; }
+.stl-options input[type="number"] {
+  width: 72px;
+  padding: 4px 6px;
+  margin-left: 4px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+.stl-options input:invalid { border-color: #d65b47; }
+#g-joint-note { font-size: 12px; color: var(--text-muted); margin: 8px 0 0; }
+#g-steps [aria-pressed="true"], #g-download-stl {
+  color: var(--surface);
+  background: var(--accent);
+}
